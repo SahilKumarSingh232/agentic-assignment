@@ -1,0 +1,301 @@
+{
+  "name": "Campus Atlas Helpdesk - Intake, Approval and Receipt",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "campus-atlas-intake",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "49d011a2-5093-4aa6-bb3e-688fa76c1281",
+      "name": "Student enquiry webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        240
+      ],
+      "webhookId": "campus-helpdesk-intake"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/ask",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({question: $json.body.question, student_id: $json.body.student_id || 'anonymous'}) }}",
+        "options": {
+          "timeout": 240000
+        }
+      },
+      "id": "b928b36b-1c85-4d3e-a3f9-48c2b8cb4e76",
+      "name": "Ask Campus Helpdesk API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/n8n/log",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({request_id: $json.request_id, status: $json.status, detail: 'Intake workflow generated a response; staff approval is pending.'}) }}",
+        "options": {}
+      },
+      "id": "3de0f5b5-11d6-4162-8862-299da2f87840",
+      "name": "Record intake outcome",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $('Ask Campus Helpdesk API').item.json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "c7c53a47-4454-4e28-a45c-10a8f9361348",
+      "name": "Return draft and request ID",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "campus-atlas-approved",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "26d1a8bd-f10c-4276-906a-3b507df59cf5",
+      "name": "Staff approval callback",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        560
+      ],
+      "webhookId": "campus-helpdesk-approved"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "approval-is-true",
+              "leftValue": "={{ $json.body.approved }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8582ae8e-c917-4d87-a902-9a6af3732fb4",
+      "name": "Approved by staff?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "campus-helpdesk@example.edu",
+        "toEmail": "={{ $json.body.to }}",
+        "subject": "={{ '[Campus Helpdesk ' + $json.body.request_id + '] Approved response' }}",
+        "emailFormat": "text",
+        "text": "={{ $json.body.email_text }}",
+        "options": {}
+      },
+      "id": "b41c729f-2094-46af-9ab2-a1235038a428",
+      "name": "Send approved reply",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        720,
+        480
+      ],
+      "notesInFlow": true,
+      "notes": "Attach your SMTP credential. Change fromEmail to an address authorized by your SMTP account. The test recipient comes from TEST_INBOX_EMAIL in the app .env."
+    },
+    {
+      "parameters": {
+        "amount": 20,
+        "unit": "seconds"
+      },
+      "id": "055109a7-7b3c-4599-8a1f-dca16ff9e5c3",
+      "name": "Allow inbox delivery",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        480
+      ],
+      "webhookId": "campus-helpdesk-email-wait"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://host.docker.internal:8000/verify-receipt/' + $('Staff approval callback').item.json.body.request_id }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "id": "e646ed50-d0f3-4e0d-a3e6-4d69a1c4fbe9",
+      "name": "Verify message in test inbox",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        480
+      ],
+      "notesInFlow": true,
+      "notes": "Checks the configured IMAP inbox for the request ID in the received subject and verifies the recipient. This is the receipt evidence; SMTP success alone is not enough."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/n8n/log",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({request_id: $('Staff approval callback').item.json.body.request_id, status: $json.receipt_verified ? 'receipt_verified' : 'receipt_not_verified', detail: $json.detail}) }}",
+        "options": {}
+      },
+      "id": "93687a25-4c13-4324-a977-7db82b08902c",
+      "name": "Record email receipt outcome",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        480
+      ]
+    }
+  ],
+  "connections": {
+    "Student enquiry webhook": {
+      "main": [
+        [
+          {
+            "node": "Ask Campus Helpdesk API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Campus Helpdesk API": {
+      "main": [
+        [
+          {
+            "node": "Record intake outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record intake outcome": {
+      "main": [
+        [
+          {
+            "node": "Return draft and request ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Staff approval callback": {
+      "main": [
+        [
+          {
+            "node": "Approved by staff?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved by staff?": {
+      "main": [
+        [
+          {
+            "node": "Send approved reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Send approved reply": {
+      "main": [
+        [
+          {
+            "node": "Allow inbox delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Allow inbox delivery": {
+      "main": [
+        [
+          {
+            "node": "Verify message in test inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify message in test inbox": {
+      "main": [
+        [
+          {
+            "node": "Record email receipt outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "versionId": "c563b56a-6a0d-4ae5-960c-7f0a9d5b20fc",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

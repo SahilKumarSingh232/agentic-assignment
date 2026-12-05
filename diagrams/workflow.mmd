@@ -1,0 +1,18 @@
+flowchart LR
+    Student --> UI[Streamlit Campus Atlas]
+    UI --> API[FastAPI]
+    Intake[n8n intake webhook] --> API
+    API --> LG[LangGraph shared state]
+    LG --> RAG[Retrieve and check supplied policies]
+    RAG --> Enquiry[CrewAI Enquiry Agent]
+    Enquiry --> A2A[A2A JSON-RPC to separate process]
+    A2A --> Policy[CrewAI Policy Specialist]
+    Policy --> Review[CrewAI Response Reviewer]
+    Review --> DB[(SQLite requests and events)]
+    Review --> UI
+    Staff --> UI
+    UI -->|approve or reject| API
+    API -->|approved callback| n8n[n8n approval workflow]
+    n8n --> Email[SMTP test inbox]
+    Email --> IMAP[IMAP receipt verification]
+    IMAP --> API
