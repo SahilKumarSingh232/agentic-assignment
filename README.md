@@ -1,86 +1,68 @@
-# Campus Atlas Helpdesk
+# Course Study Notes & Quiz Assistant
 
-A fresh implementation of **Problem 1: Campus Helpdesk Assistant** from the supplied Assignment 2 PDF. It answers student questions from fictional campus policy documents, cites the matching section, routes work through three agents, and holds each draft for staff approval.
+A local-first assistant that turns course documents into cited study notes and a quiz. It uses Ollama for chat and embeddings, three CrewAI agents, LangGraph for shared workflow state and routing, a separate A2A specialist service, and n8n for generation records and delivery. Teacher approval is required before an output is finalized or emailed.
 
-## What it demonstrates
+## Start on Windows
 
-- **CrewAI:** Enquiry Agent, Policy Specialist, and Response Reviewer.
-- **LangGraph:** shared request state and ordered workflow routing.
-- **A2A:** the Policy Specialist runs in a separate process and is called with JSON-RPC `message/send`.
-- **RAG:** section-based retrieval over `sample_docs/`; answers include source filename and section.
-- **Conflict and missing-evidence handling:** conflicting attendance circulars and unsupported questions are flagged for staff review.
-- **Human approval:** staff can approve or reject drafts in the Streamlit review tab. Only approval triggers the n8n email callback.
-- **n8n:** exported intake and approval workflows log outcomes, send approved replies, and call the app to verify receipt through IMAP.
-- **GUI:** Streamlit Campus Atlas interface with example questions, citations, and a staff review queue.
-
-All included campus rules are fictional demonstration content, not real college policy.
-
-## Run it on Windows
-
-1. Install Python 3.11 or newer and [Ollama](https://ollama.com/).
-2. Pull the default local model once:
-
+1. Open PowerShell in this folder.
+2. Copy `.env.example` to `.env`:
    ```powershell
-   ollama pull qwen2.5-coder:3b
-   ```
-
-3. Create a virtual environment and install dependencies if this is a new checkout:
-
-   ```powershell
-   python -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   python -m pip install -r requirements.txt
    Copy-Item .env.example .env
    ```
+3. In `.env`, change `N8N_ENCRYPTION_KEY`, `N8N_WEBHOOK_SECRET`, and `TEACHER_APPROVAL_CODE` to private values. Set IMAP details when ready to verify delivery.
+4. Start the containers:
+   ```powershell
+   docker compose up --build
+   ```
+   First startup downloads Ollama and the `qwen3.5:9b` chat model plus `nomic-embed-text` embedding model. Allow time and disk space for the downloads.
+5. Open the assistant at http://localhost:7860, n8n at http://localhost:5678, and the API reference at http://localhost:8000/docs.
 
-4. Double-click `Start Campus Helpdesk.bat`. It starts Ollama if needed, then the API, A2A specialist, and Streamlit UI. Open [http://localhost:8501](http://localhost:8501).
+The bundled sample is `sample_material/cell_membrane_notes.txt`. The app indexes it on first startup so you can try the interface without supplying your own material.
 
-The launcher checks the local `.venv`; inside this development workspace it can also use the parent workspace `.venv`. For a standalone checkout, create the local environment in step 3.
+## What happens
 
-### Manual start
+1. Upload PDF, DOCX, PPTX, TXT, or Markdown files.
+2. Ollama creates local embeddings. The app stores passages and vectors in SQLite, retrieves passages by cosine similarity, and tracks page, slide, or heading locations.
+3. LangGraph carries the topic, retrieved evidence, generated notes and quiz, review, and revision count through the workflow.
+4. CrewAI runs three distinct agents:
+   - **Content Analyst** creates notes using retrieved course passages.
+   - **Quiz Creator** writes questions, answer choices, explanations, and passage IDs.
+   - **Accuracy Reviewer** checks the quiz and notes against the retrieved evidence. Unsupported questions are revised up to two times; questions still unsupported, missing evidence, citation problems, or unresolved conflicts are flagged for a teacher.
+5. A separate Learning Objective Specialist process is discovered through its A2A Agent Card and called with A2A JSON-RPC `message/send` to check topic alignment and source conflicts.
+6. Results stay in draft until a teacher enters their name and approval code. When the reviewer flagged a concern, the teacher must also acknowledge that they reviewed it. Approval marks the study pack finalized.
+7. n8n sends only finalized outputs. After its SMTP email node, it checks the configured IMAP inbox for a message addressed to the test inbox with the study ID in its subject. n8n reports success only after the match is found.
 
-Open three PowerShell terminals in this folder and run:
+Notes cite evidence using passage IDs such as `[cite:abc123]`; the source list maps each ID to the document and page, slide, or heading. Quiz items carry the same citation IDs.
 
-```powershell
-python -m app.a2a_specialist
-```
+## Configure n8n
 
-```powershell
-uvicorn app.api:app --host 0.0.0.0 --port 8000
-```
+Import the files in `n8n/` using **Workflows → Import from File**. The two workflows are separate:
 
-```powershell
-streamlit run app/ui.py --server.port 8501
-```
+- **Generate study pack** — webhook receives a topic and question count, calls the app, then records the run ID and returned result in the app. The n8n execution history also keeps the execution record.
+- **Send teacher-approved study pack** — webhook receives a `study_id`, reads the app's approved-only endpoint, emails the pack, then checks the inbox up to six times.
 
-Health endpoints are `http://localhost:8000/health` and `http://localhost:8001/.well-known/agent-card.json`.
+Activate each workflow to expose its production webhook. The app and n8n are already on the same Docker network, so the workflows call the app at `http://app:8000`.
 
-## Demo
+For the send workflow, create an **SMTP credential** in n8n and select it on **Email approved output**. Change that node's **From Email** to an address authorized by your SMTP account. The recipient is prefilled as `sahil.aids24@cmrit.ac.in`.
 
-- Student ID: `demo-student`
-- Question: `How many books can I borrow from the library?`
-- Expected evidence: up to five books for 14 days, with one renewal if there is no hold. The draft cites `library_rules.md - Borrowing allowance`.
-- Conflict demo: `What attendance percentage do I need for exams?` The 75% and 80% sample circulars conflict, so the answer must request staff clarification.
-- Unsupported demo: ask for a policy that is absent from `sample_docs/`. The workflow should say there is not enough evidence and keep the draft in the staff queue.
+The API calls in both workflows include the default shared secret `change-this-before-sharing`. If you change `N8N_WEBHOOK_SECRET` in `.env`, replace the header value in all four HTTP Request nodes as well. The secret is for the app's n8n API calls; the n8n webhook URLs are local development endpoints.
 
-The app stores a draft in SQLite with `pending_approval`. Approving or rejecting it records the reviewer and event. Email is not sent from the student form.
+## Email setup needed for receipt verification
 
-## Configure n8n email and receipt verification
+To send the real email, you need an SMTP account that is allowed to send from the From Email address. To verify receipt, set `IMAP_HOST`, `IMAP_PORT`, `IMAP_USER`, and `IMAP_PASSWORD` in `.env` for the recipient mailbox, with IMAP access enabled. Restart the app after changing `.env`. The supplied recipient address is already used by the workflow; no message is sent during generation or approval.
 
-1. Import `n8n/campus_helpdesk_workflow.json` into n8n and activate the workflow.
-2. Attach an SMTP credential to **Send approved reply**. Keep credentials in n8n's credential store, not in this repository.
-3. Set `N8N_APPROVAL_WEBHOOK_URL` in `.env` to the workflow's approval webhook. For n8n in Docker, use `http://host.docker.internal:5678/webhook/campus-atlas-approved`; adjust the hostname for your setup.
-4. Set `TEST_INBOX_EMAIL`, `IMAP_HOST`, `IMAP_USER`, `IMAP_PASSWORD`, and `IMAP_FOLDER` in `.env` for the same test mailbox. Restart the API after editing `.env`.
-5. Use the staff review tab to approve a draft. The workflow sends the message, waits, searches the inbox for the request ID, and calls `/verify-receipt/{request_id}`. A successful send node by itself is not counted as verified receipt.
+Until those sender and mailbox settings are available, the generation, review, and approval parts work, but real email delivery and inbox verification cannot be completed.
 
-Real email receipt evidence requires your own test mailbox and SMTP/IMAP credentials. Those credentials are not included.
+## API
 
-## Project layout
+- `POST /api/upload` — multipart upload, field name `file`.
+- `POST /api/generate` — JSON `{"topic":"cell membrane transport","num_questions":10}`.
+- `GET /api/study/{study_id}` — retrieve a draft and its review record.
+- `POST /api/study/{study_id}/approve` — JSON `{"teacher":"Teacher name","teacher_code":"your code","approved":true,"reviewed_escalations":false}`. Set `reviewed_escalations` to `true` only after addressing flagged concerns.
+- `GET /api/study/{study_id}/approved` — n8n only; requires the shared secret and a recorded teacher approval.
+- `POST /api/n8n/record-generation` — n8n only; records its execution result.
+- `POST /api/study/{study_id}/verify-delivery` — n8n only; checks the configured IMAP inbox for the test recipient.
 
-- `app/` - Streamlit UI, FastAPI service, RAG, CrewAI agents, LangGraph, A2A client and specialist, SQLite storage.
-- `sample_docs/` - fictional attendance, exams, fees, and library policies.
-- `n8n/` - importable workflow export.
-- `diagrams/workflow.mmd` - editable architecture diagram.
-- `.env.example` - configuration names and safe placeholders.
+The approval code and the n8n API secret are stored in `.env`. Keep `.env` private.
 
-Do not commit `.env`, mailbox credentials, API keys, or the generated `data/helpdesk.db`.
+

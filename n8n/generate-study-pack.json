@@ -1,0 +1,139 @@
+{
+  "name": "Generate study pack",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "generate-study-pack",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "g-trigger",
+      "name": "Generation webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "generate-study-pack"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body ?? $input.first().json;\nconst topic = String(body.topic ?? '').trim();\nconst count = Number(body.num_questions ?? 10);\nif (!topic) throw new Error('Provide a topic');\nif (!Number.isInteger(count) || count < 1 || count > 25) throw new Error('num_questions must be 1–25');\nreturn [{json:{topic, num_questions:count}}];"
+      },
+      "id": "g-input",
+      "name": "Validate request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://app:8000/api/generate",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({topic: $json.topic, num_questions: $json.num_questions}) }}",
+        "options": {
+          "timeout": 1200000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "change-this-before-sharing"
+            }
+          ]
+        }
+      },
+      "id": "g-call",
+      "name": "Generate with app",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://app:8000/api/n8n/record-generation",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({result: {...$json, run_id: $execution.id}}) }}",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "change-this-before-sharing"
+            }
+          ]
+        }
+      },
+      "id": "g-record",
+      "name": "Record result in app",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        760,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Generation webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate request": {
+      "main": [
+        [
+          {
+            "node": "Generate with app",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate with app": {
+      "main": [
+        [
+          {
+            "node": "Record result in app",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,410 @@
+{
+  "name": "Send teacher-approved study pack",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "send-approved-output",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "s-trigger",
+      "name": "Send webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "send-approved-output"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body ?? $input.first().json;\nconst study_id = String(body.study_id ?? '').trim();\nif (!study_id) throw new Error('Provide study_id');\nreturn [{json:{study_id}}];"
+      },
+      "id": "s-input",
+      "name": "Read study ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=http://app:8000/api/study/{{$json.study_id}}/approved",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "change-this-before-sharing"
+            }
+          ]
+        }
+      },
+      "id": "s-fetch",
+      "name": "Fetch approved pack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "study-assistant@example.com",
+        "toEmail": "sahil.aids24@cmrit.ac.in",
+        "subject": "={{ 'Teacher-approved study pack ' + $json.study_id }}",
+        "emailFormat": "text",
+        "text": "={{ 'This study pack was approved by ' + $json.teacher + '.\\n\\nTopic: ' + $json.payload.topic + '\\n\\nSTUDY NOTES\\n' + $json.payload.notes + '\\n\\nQUIZ AND ANSWER KEY\\n' + JSON.stringify($json.payload.quiz, null, 2) + '\\n\\nCitations\\n' + $json.payload.sources.map(s => s.source + ' — ' + s.locator + ' [' + s.id + ']').join('\\n') + '\\n\\nStudy ID: ' + $json.study_id }}",
+        "options": {}
+      },
+      "id": "s-email",
+      "name": "Email approved output",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json:{study_id:$('Fetch approved pack').first().json.study_id, attempt:1}}];"
+      },
+      "id": "s-init",
+      "name": "Start receipt check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 10,
+        "unit": "seconds"
+      },
+      "id": "s-wait",
+      "name": "Wait for inbox delivery",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://app:8000/api/study/{{$json.study_id}}/verify-delivery",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({recipient: 'sahil.aids24@cmrit.ac.in', attempt: $json.attempt}) }}",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "change-this-before-sharing"
+            }
+          ]
+        }
+      },
+      "id": "s-verify",
+      "name": "Verify in recipient inbox",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "is-received",
+              "leftValue": "={{ $json.verified }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "s-if",
+      "name": "Receipt found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({study_id: $json.study_id, verified: true, recipient: 'sahil.aids24@cmrit.ac.in', detail: $json.detail}) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "s-success",
+      "name": "Confirm receipt",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1800,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const next = Number($input.first().json.attempt ?? 1) + 1;\nreturn [{json:{study_id:$('Fetch approved pack').first().json.study_id, attempt:next, retry:next<=6}}];"
+      },
+      "id": "s-retry",
+      "name": "Prepare another check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "retry-check",
+              "leftValue": "={{ $json.retry }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "s-retry-if",
+      "name": "Try again?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2020,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 10,
+        "unit": "seconds"
+      },
+      "id": "s-wait-again",
+      "name": "Wait before retry",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2240,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({study_id: $json.study_id, verified: false, recipient: 'sahil.aids24@cmrit.ac.in', detail: 'Email node completed but no matching message was found in the inbox after six checks. Verify SMTP and IMAP settings.'}) }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "s-fail",
+      "name": "Report unverified delivery",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2240,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "Send webhook": {
+      "main": [
+        [
+          {
+            "node": "Read study ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read study ID": {
+      "main": [
+        [
+          {
+            "node": "Fetch approved pack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch approved pack": {
+      "main": [
+        [
+          {
+            "node": "Email approved output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email approved output": {
+      "main": [
+        [
+          {
+            "node": "Start receipt check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start receipt check": {
+      "main": [
+        [
+          {
+            "node": "Wait for inbox delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for inbox delivery": {
+      "main": [
+        [
+          {
+            "node": "Verify in recipient inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify in recipient inbox": {
+      "main": [
+        [
+          {
+            "node": "Receipt found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipt found?": {
+      "main": [
+        [
+          {
+            "node": "Confirm receipt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare another check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare another check": {
+      "main": [
+        [
+          {
+            "node": "Try again?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Try again?": {
+      "main": [
+        [
+          {
+            "node": "Wait before retry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report unverified delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait before retry": {
+      "main": [
+        [
+          {
+            "node": "Verify in recipient inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

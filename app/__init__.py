@@ -1,1 +1,1 @@
-"""Fresh Campus Helpdesk application package."""
+"""Course study notes and quiz assistant."""

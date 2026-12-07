@@ -1,0 +1,19 @@
+# Biology study pack: cell membranes and transport
+
+## The cell membrane
+The plasma membrane separates a cell's internal environment from the external environment. It is mainly a phospholipid bilayer. Each phospholipid has a hydrophilic phosphate head and two hydrophobic fatty-acid tails. The heads face the watery environments on both sides; the tails point inward, away from water. Membrane proteins are embedded in or attached to the bilayer. This arrangement is described by the fluid mosaic model: components can move within the membrane, and different proteins form a varied pattern.
+
+## Selective permeability
+The membrane is selectively permeable. Small non-polar molecules such as oxygen and carbon dioxide can pass through the lipid bilayer relatively easily. Ions and most large polar molecules cannot cross the hydrophobic interior without help from membrane proteins. Channel proteins form passageways; carrier proteins bind a substance and change shape to move it across.
+
+## Passive transport
+Passive transport does not require the cell to supply energy. Diffusion is the net movement of particles from an area of higher concentration to an area of lower concentration. At equilibrium, particles continue to move randomly, but there is no net movement. Facilitated diffusion is passive movement down a concentration gradient through a channel or carrier protein. Osmosis is the net movement of water across a selectively permeable membrane from a region of higher water concentration to lower water concentration.
+
+## Active transport
+Active transport moves a substance against its concentration gradient, from lower concentration to higher concentration. It requires energy, commonly from ATP, and uses specific transport proteins. The sodium-potassium pump is an example: it uses ATP to move sodium ions out of the cell and potassium ions into the cell.
+
+## Bulk transport
+Large particles and volumes can move by vesicles. In endocytosis, the membrane surrounds material and pinches inward to form a vesicle that enters the cell. In exocytosis, a vesicle fuses with the plasma membrane and releases its contents outside the cell. These processes require energy.
+
+## Compare the processes
+Diffusion, facilitated diffusion, and osmosis are passive; each proceeds down a relevant concentration gradient. Active transport uses energy to move substances against a gradient. Endocytosis and exocytosis transport bulk material using vesicles and energy.
